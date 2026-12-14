@@ -62,7 +62,7 @@ def send_telegram(msg):
 
 # ===================== RENDER KEEP-ALIVE HTTP SERVER =====================
 class HealthHandler(BaseHTTPRequestHandler):
-        def do_GET(self):
+    def do_GET(self):
         # Keep response minimal (< 1 KB) so cron-job.org never aborts with "output too large"
         if self.path in ("/", "/health", "/ping"):
             body = b"OK"
@@ -78,8 +78,9 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-            
-        
+
+    def log_message(self, format, *args):
+        return
 
 
 def start_keepalive():
@@ -436,7 +437,7 @@ async def stream_okx(eng):
 
 
 async def monitor_loop(eng):
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     last_rest = 0.0
     startup_msg = f"🚀 CLOUD RADAR v2 LIVE [{eng.source}] | SpotCVD Trigger: ${eng.spot_cvd_min/1e3:.0f}k | Equity: ₹{eng.capital:,.0f}"
     print(startup_msg, flush=True)
@@ -471,18 +472,18 @@ async def monitor_loop(eng):
         print(line, flush=True)
 
         if elapsed >= WARMUP_SECS:
-            sig, reason, _ = eng.evaluate_signal(now_ts)
-            if sig != 0:
-                eng.open_paper_trade(sig, reason, now_ts)
+            side, reason, _ = eng.evaluate_signal(now_ts)
+            if side != 0:
+                eng.open_paper_trade(side, reason, now_ts)
 
-        await asyncio.sleep(15)
+        await asyncio.sleep(5)
 
 
 async def main():
     start_keepalive()
-    source = detect_exchange()
+    source = await asyncio.get_running_loop().run_in_executor(None, detect_exchange)
     eng = SmartMoneyEngine(source)
-    refresh_market_structure(eng)
+    await asyncio.get_running_loop().run_in_executor(None, refresh_market_structure, eng)
 
     tasks = [asyncio.create_task(monitor_loop(eng))]
     if source == "BINANCE":
